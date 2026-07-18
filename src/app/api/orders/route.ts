@@ -1,0 +1,23 @@
+import { NextResponse } from 'next/server'
+import { prisma } from '@/lib/prisma'
+import { getCurrentUser } from '@/lib/auth'
+
+export async function GET(request: Request) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: '未登录' }, { status: 401 })
+  const { searchParams } = new URL(request.url)
+  const where: any = {}
+  const status = searchParams.get('status')
+  if (status) where.status = status
+  const items = await prisma.order.findMany({ where, orderBy: { createdAt: 'desc' }, take: 200, include: { customer: true } })
+  return NextResponse.json({ items })
+}
+
+export async function POST(request: Request) {
+  const user = await getCurrentUser()
+  if (!user) return NextResponse.json({ error: '未登录' }, { status: 401 })
+  const data = await request.json()
+  const orderNo = 'OD' + Date.now() + Math.random().toString(36).slice(2, 6).toUpperCase()
+  const item = await prisma.order.create({ data: { ...data, orderNo } })
+  return NextResponse.json({ item })
+}

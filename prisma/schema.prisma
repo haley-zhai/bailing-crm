@@ -1,0 +1,309 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// 员工/用户表
+model User {
+  id        String   @id @default(uuid())
+  username  String   @unique
+  password  String
+  name      String
+  role      String   // MARKETING|AUDIOLOGIST|RECEPTION|WAREHOUSE|ADMIN
+  phone     String?
+  email     String?
+  avatar    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  appointments   Appointment[]
+  reports        Report[]
+  orders         Order[]
+  followUps      FollowUp[]
+  dailyStats     DailyStat[]
+
+  @@map("users")
+}
+
+// 客户档案
+model Customer {
+  id            String    @id @default(uuid())
+  name          String
+  phone         String?   @unique
+  wechat        String?
+  gender        String?   // MALE|FEMALE
+  birthDate     DateTime?
+  ageGroup      String?   // ADULT|CHILD
+  address       String?
+  source        String?   // 小红书|美团|大众点评|微信|公众号|验配师推荐|广告|医生介绍|其他
+  tags          String?   // JSON array string
+  isEnterpriseWechat Boolean @default(false)
+  hasTags       Boolean   @default(false)
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  appointments  Appointment[]
+  visits        Visit[]
+  reports       Report[]
+  orders        Order[]
+  repairs       Repair[]
+  followUps     FollowUp[]
+
+  @@map("customers")
+}
+
+// 预约表
+model Appointment {
+  id          String    @id @default(uuid())
+  customerId  String
+  customer    Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  source      String    // 市场部渠道|验配师渠道
+  sourceDetail String?  // 小红书|美团|大众点评|微信|公众号|验配师姓名
+  scheduledAt DateTime
+  purpose     String    // 测听力|试听|维修|保养|咨询|复诊|拿维修机|调试
+  status      String    @default("PENDING") // PENDING|ARRIVED|CANCELLED|NO_SHOW
+  notes       String?
+  createdBy   String?
+  assignedTo  String?
+  audiologist User?     @relation(fields: [assignedTo], references: [id])
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  visit       Visit?
+
+  @@map("appointments")
+}
+
+// 到店记录
+model Visit {
+  id              String       @id @default(uuid())
+  customerId      String
+  customer        Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  appointmentId   String?      @unique
+  appointment     Appointment? @relation(fields: [appointmentId], references: [id])
+  visitTime       DateTime     @default(now())
+  customerType    String       // NEW|OLD
+  ageGroup        String       // ADULT|CHILD
+  visitMethod     String       // APPOINTMENT|WALK_IN
+  purpose         String
+  isEnterpriseWechatAdded Boolean @default(false)
+  hasTags         Boolean      @default(false)
+  receptionistId  String?
+  audiologistId   String?
+  status          String       @default("WAITING") // WAITING|IN_SERVICE|COMPLETED|LEFT
+  notes           String?
+  createdAt       DateTime     @default(now())
+
+  report          Report?
+  followUps       FollowUp[]
+
+  @@map("visits")
+}
+
+// 验配师报告（12345规则）
+model Report {
+  id              String    @id @default(uuid())
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  visitId         String?   @unique
+  visit           Visit?    @relation(fields: [visitId], references: [id])
+  audiologistId   String
+  audiologist     User      @relation(fields: [audiologistId], references: [id])
+
+  step1CustomerSituation  String
+  step2MedicalHistory     String
+  step3NeedsAnalysis      String
+  step4TreatmentMeasures  String
+  step5EffectSatisfaction String
+
+  status          String    @default("DRAFT") // DRAFT|SUBMITTED|OVERDUE|WAIVED
+  isRequired      Boolean   @default(true)
+  notRequiredReason String?
+  dueAt           DateTime?
+  submittedAt     DateTime?
+
+  flowCategory    String?   // CONSULTATION|MAINTENANCE|REPAIR|FOLLOW_UP|TRIAL|RENTAL|PURCHASE
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("reports")
+}
+
+// 订单表
+model Order {
+  id              String    @id @default(uuid())
+  orderNo         String    @unique
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  audiologistId   String?
+  audiologist     User?     @relation(fields: [audiologistId], references: [id])
+
+  orderType       String    // PURCHASE|TRIAL|RENTAL
+  productName     String
+  brand           String?
+  quantity        Int       @default(1)
+  unitPrice       Float
+  totalAmount     Float
+  deposit         Float?
+  rentalFee       Float?
+
+  status          String    @default("PENDING") // PENDING|STOCK_READY|ORDERED|SHIPPED|DELIVERED|COMPLETED|CANCELLED
+  inventoryId     String?
+  isFromStock     Boolean   @default(false)
+
+  isOrdered       Boolean   @default(false)
+  orderedAt       DateTime?
+  supplier        String?
+
+  deliveryMethod  String?   // PICKUP|EXPRESS
+  expressNo       String?
+  deliveredAt     DateTime?
+
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  followUps       FollowUp[]
+
+  @@map("orders")
+}
+
+// 维修记录
+model Repair {
+  id              String    @id @default(uuid())
+  repairNo        String    @unique
+  customerId      String
+  customer        Customer  @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  productName     String
+  brand           String
+  serialNo        String?
+
+  faultDescription String
+  faultPhotos     String?   // JSON array of image URLs
+
+  sentAt          DateTime?
+  expressNo       String?
+  sentBy          String?
+
+  status          String    @default("PENDING") // PENDING|SENT|IN_REPAIR|FOLLOWING|RETURNING|RETURNED|DELIVERED|CANCELLED
+  followUpMethod  String?   // PHONE_400|WECHAT_MP
+  followUpResult  String?
+  lastFollowUpAt  DateTime?
+
+  returnedAt      DateTime?
+  returnExpressNo String?
+  repairResult    String?
+  cost            Float?
+
+  isNotified      Boolean   @default(false)
+  notifiedAt      DateTime?
+
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@map("repairs")
+}
+
+// 库存表
+model Inventory {
+  id          String    @id @default(uuid())
+  productName String
+  brand       String
+  model       String?
+  category    String?
+  quantity    Int       @default(0)
+  unitPrice   Float?
+  location    String?
+  minStock    Int       @default(5)
+  status      String    @default("NORMAL") // NORMAL|LOW|OUT|DISCONTINUED
+  notes       String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("inventory")
+}
+
+// 跟进记录
+model FollowUp {
+  id          String    @id @default(uuid())
+  type        String    // REPAIR_PROGRESS|ORDER_PROGRESS|CUSTOMER_RETURN|TRIAL_FOLLOW|RENTAL_FOLLOW|OTHER
+  content     String
+
+  customerId  String?
+  customer    Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  visitId     String?
+  visit       Visit?    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  orderId     String?
+  order       Order?    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+
+  nextFollowUpAt DateTime?
+  isCompleted Boolean   @default(false)
+
+  createdAt   DateTime  @default(now())
+
+  @@map("follow_ups")
+}
+
+// 前台每日统计
+model DailyStat {
+  id                  String   @id @default(uuid())
+  statDate            DateTime @default(now())
+  receptionistId      String
+  receptionist        User     @relation(fields: [receptionistId], references: [id])
+
+  totalVisits         Int      @default(0)
+
+  newAdultCount       Int      @default(0)
+  newChildCount       Int      @default(0)
+  newWalkInCount      Int      @default(0)
+  newAppointmentCount Int      @default(0)
+  newWechatAdded      Int      @default(0)
+  newWithTags         Int      @default(0)
+
+  oldCustomerCount    Int      @default(0)
+
+  notes               String?
+  createdAt           DateTime @default(now())
+
+  @@unique([statDate, receptionistId])
+  @@map("daily_stats")
+}
+
+// 客户评价/好评收集
+model Review {
+  id          String   @id @default(uuid())
+  customerId  String?
+  customerName String
+  platform    String   // 小红书|美团|大众点评|微信|其他
+  content     String?
+  rating      Int?
+  hasVideo    Boolean  @default(false)
+  videoUrl    String?
+  isPublished Boolean  @default(false)
+  publishedAt DateTime?
+  createdBy   String?
+  notes       String?
+  createdAt   DateTime @default(now())
+
+  @@map("reviews")
+}
+
+// 系统设置
+model Setting {
+  id    String @id @default(uuid())
+  key   String @unique
+  value String
+
+  @@map("settings")
+}
